@@ -1,6 +1,7 @@
 const canvas = document.getElementById("caveCanvas");
 const ctx = canvas.getContext("2d");
 const shieldHud = document.getElementById("shieldHud");
+const scoreHud = document.getElementById("scoreHud");
 
 const W = canvas.width;
 const H = canvas.height;
@@ -116,6 +117,16 @@ const stalactites = [
   { x: 785, w: 22, h: 42 }
 ];
 
+// Collectible crystals placed throughout the cave
+const collectibles = [
+  { x: 295, y: 318, value: 100, color: "#7ee8fa", collected: false, phase: 0.2 },
+  { x: 355, y: 196, value: 250, color: "#ff5ce1", collected: false, phase: 1.1 },
+  { x: 465, y: 382, value: 100, color: "#5cffb0", collected: false, phase: 2.0 },
+  { x: 688, y: 215, value: 250, color: "#ffbd4a", collected: false, phase: 2.9 },
+  { x: 705, y: 296, value: 100, color: "#7ee8fa", collected: false, phase: 3.7 },
+  { x: 895, y: 462, value: 250, color: "#ff5ce1", collected: false, phase: 4.5 }
+];
+
 // Rolling boulders that react to player movement and platform interactions
 const rollingBoulders = [
   { homeX: 555, homeY: 382, x: 555, y: 382, r: 14, vx: 0, vy: 0, angle: 0, state: "idle", timer: 0, triggerRange: 140 },
@@ -155,8 +166,14 @@ const player = {
   reachedExit: false,
   maxShields: 2,
   shields: 2,
-  shieldTimer: 0
+  shieldTimer: 0,
+  score: 0
 };
+
+function updateScoreHud() {
+  if (!scoreHud) return;
+  scoreHud.textContent = `Score: ${player.score}`;
+}
 
 function updateShieldHud() {
   if (!shieldHud) return;
@@ -184,7 +201,13 @@ function resetPlayer() {
   player.reachedExit = false;
   player.shields = player.maxShields;
   player.shieldTimer = 0;
+  player.score = 0;
   updateShieldHud();
+  updateScoreHud();
+
+  for (const c of collectibles) {
+    c.collected = false;
+  }
 
   for (const r of fallingRocks) {
     r.x = r.homeX;
@@ -891,6 +914,52 @@ function drawRollingBoulders() {
   }
 }
 
+function updateCollectibles() {
+  if (player.reachedExit) return;
+
+  const px = player.x + player.w / 2;
+  const py = player.y + player.h / 2;
+
+  for (const c of collectibles) {
+    if (c.collected) continue;
+    if (Math.hypot(px - c.x, py - c.y) < 22) {
+      c.collected = true;
+      player.score += c.value;
+      updateScoreHud();
+    }
+  }
+}
+
+function drawCollectibles(time) {
+  for (const c of collectibles) {
+    if (c.collected) continue;
+
+    const bobY = c.y + Math.sin(time * 0.004 + c.phase) * 4;
+    const size = c.value >= 250 ? 9 : 7;
+
+    ctx.save();
+    ctx.fillStyle = c.color;
+    ctx.shadowColor = c.color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(c.x, bobY - size);
+    ctx.lineTo(c.x + size * 0.75, bobY);
+    ctx.lineTo(c.x, bobY + size);
+    ctx.lineTo(c.x - size * 0.75, bobY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.beginPath();
+    ctx.moveTo(c.x, bobY - size + 2);
+    ctx.lineTo(c.x + size * 0.35, bobY);
+    ctx.lineTo(c.x, bobY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   const { x, y, w, h, facing } = player;
 
@@ -954,11 +1023,15 @@ function drawWinBanner() {
   ctx.fillStyle = "#8ef2ff";
   ctx.font = "bold 24px Segoe UI, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("Cave Exit Reached!", W / 2, H / 2 - 14);
+  ctx.fillText("Cave Exit Reached!", W / 2, H / 2 - 20);
+
+  ctx.fillStyle = "#ffd166";
+  ctx.font = "bold 16px Segoe UI, sans-serif";
+  ctx.fillText(`Final Score: ${player.score}`, W / 2, H / 2 + 8);
 
   ctx.fillStyle = "#cbd8ee";
-  ctx.font = "15px Segoe UI, sans-serif";
-  ctx.fillText("Press R to explore again", W / 2, H / 2 + 24);
+  ctx.font = "14px Segoe UI, sans-serif";
+  ctx.fillText("Press R to explore again", W / 2, H / 2 + 34);
 }
 
 let lastTime = 0;
@@ -972,6 +1045,7 @@ function loop(time) {
   updateSwitches(dt);
   updateFallingRocks(dt);
   updateRollingBoulders(dt);
+  updateCollectibles();
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
@@ -979,6 +1053,7 @@ function loop(time) {
   drawTemporaryBridges(time);
   drawBlockedGates(time);
   drawSwitches();
+  drawCollectibles(time);
   drawFallingRocks(time);
   drawRollingBoulders();
   for (const c of crystals) {
