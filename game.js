@@ -116,6 +116,12 @@ const stalactites = [
   { x: 785, w: 22, h: 42 }
 ];
 
+// Rolling boulders that react to player movement and platform interactions
+const rollingBoulders = [
+  { homeX: 555, homeY: 382, x: 555, y: 382, r: 14, vx: 0, vy: 0, angle: 0, state: "idle", timer: 0, triggerRange: 140 },
+  { homeX: 860, homeY: 464, x: 860, y: 464, r: 16, vx: 0, vy: 0, angle: 0, state: "idle", timer: 0, triggerRange: 180 }
+];
+
 // Falling rocks triggered by player movement (varied sizes & falling patterns)
 const fallingRocks = [
   { homeX: 165, homeY: 30, x: 165, y: 30, w: 18, h: 16, size: "small", pattern: "straight", vx: 0, vy: 0, state: "idle", timer: 0, triggerRange: 85, fallTime: 0 },
@@ -203,6 +209,15 @@ function resetPlayer() {
     cp.y = cp.baseY;
     cp.state = "solid";
     cp.timer = 0;
+  }
+  for (const b of rollingBoulders) {
+    b.x = b.homeX;
+    b.y = b.homeY;
+    b.vx = 0;
+    b.vy = 0;
+    b.angle = 0;
+    b.state = "idle";
+    b.timer = 0;
   }
 }
 
@@ -774,6 +789,108 @@ function drawCrystalPlatforms(time) {
   }
 }
 
+function updateRollingBoulders(dt) {
+  if (player.reachedExit) return;
+
+  const activePlatforms = getActivePlatforms();
+  const playerCenterX = player.x + player.w / 2;
+
+  for (const b of rollingBoulders) {
+    if (b.state === "idle") {
+      const dist = Math.hypot(playerCenterX - b.x, player.y + player.h / 2 - b.y);
+      const playerMoving = Math.abs(player.vx) > 0.25 || !player.grounded;
+      if (dist < b.triggerRange && playerMoving) {
+        b.state = "rolling";
+        b.vx = playerCenterX < b.x ? -2.4 : 2.4;
+      }
+    } else if (b.state === "rolling") {
+      b.vy = Math.min(b.vy + 0.45 * dt, 10);
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.angle += (b.vx / b.r) * dt;
+
+      // Platform interactions (land on platforms, roll off edges, bounce off walls/gates)
+      for (const p of activePlatforms) {
+        if (
+          b.x + b.r > p.x &&
+          b.x - b.r < p.x + p.w &&
+          b.y + b.r >= p.y &&
+          b.y - b.r < p.y + p.h
+        ) {
+          if (b.vy >= 0 && b.y + b.r - b.vy * dt <= p.y + 10) {
+            b.y = p.y - b.r;
+            b.vy = 0;
+          } else if (b.vx > 0) {
+            b.x = p.x - b.r;
+            b.vx = -b.vx;
+          } else if (b.vx < 0) {
+            b.x = p.x + p.w + b.r;
+            b.vx = -b.vx;
+          }
+        }
+      }
+
+      // Check collision with player
+      const dx = player.x + player.w / 2 - b.x;
+      const dy = player.y + player.h / 2 - b.y;
+      if (Math.hypot(dx, dy) < b.r + 12) {
+        if (player.shieldTimer > 0) {
+          b.state = "respawn";
+          b.timer = 90;
+          continue;
+        }
+        resetPlayer();
+        return;
+      }
+
+      // Respawn if boulder rolls off screen
+      if (b.x < -b.r || b.x > W + b.r) {
+        b.state = "respawn";
+        b.timer = 75;
+      }
+    } else if (b.state === "respawn") {
+      b.timer -= dt;
+      if (b.timer <= 0) {
+        b.x = b.homeX;
+        b.y = b.homeY;
+        b.vx = 0;
+        b.vy = 0;
+        b.angle = 0;
+        b.state = "idle";
+      }
+    }
+  }
+}
+
+function drawRollingBoulders() {
+  for (const b of rollingBoulders) {
+    if (b.state === "respawn") continue;
+
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = "#525b70";
+    ctx.strokeStyle = "#252c3b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rock facets to show rotation
+    ctx.strokeStyle = "rgba(200, 215, 240, 0.25)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-b.r * 0.6, -b.r * 0.2);
+    ctx.lineTo(b.r * 0.4, -b.r * 0.5);
+    ctx.moveTo(-b.r * 0.2, b.r * 0.5);
+    ctx.lineTo(b.r * 0.6, b.r * 0.1);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   const { x, y, w, h, facing } = player;
 
@@ -854,6 +971,7 @@ function loop(time) {
   updateCrystalPlatforms(dt, time);
   updateSwitches(dt);
   updateFallingRocks(dt);
+  updateRollingBoulders(dt);
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
@@ -862,6 +980,7 @@ function loop(time) {
   drawBlockedGates(time);
   drawSwitches();
   drawFallingRocks(time);
+  drawRollingBoulders();
   for (const c of crystals) {
     drawCrystal(c, time);
   }
