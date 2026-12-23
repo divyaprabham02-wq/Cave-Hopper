@@ -5,6 +5,27 @@ const scoreHud = document.getElementById("scoreHud");
 
 const W = canvas.width;
 const H = canvas.height;
+let shakeTimer = 0;
+
+function triggerChainReaction(originX, radius) {
+  shakeTimer = Math.max(shakeTimer, 14);
+
+  for (const r of fallingRocks) {
+    if (r.state === "idle" && Math.abs(r.x + r.w / 2 - originX) <= radius) {
+      r.state = "warning";
+      r.timer = 14;
+      r.fallTime = 0;
+      r.vx = r.pattern === "angled" ? (player.x + player.w / 2 >= r.x + r.w / 2 ? 1.35 : -1.35) : 0;
+    }
+  }
+
+  for (const b of rollingBoulders) {
+    if (b.state === "idle" && Math.abs(b.x - originX) <= radius + 40) {
+      b.state = "rolling";
+      b.vx = player.x + player.w / 2 < b.x ? -2.6 : 2.6;
+    }
+  }
+}
 
 // Input state
 const keys = new Set();
@@ -698,6 +719,9 @@ function updateSwitches(dt) {
       player.y + player.h <= sw.y + sw.h + 6;
 
     if (steppedOn) {
+      if (sw.timer <= 0) {
+        triggerChainReaction(sw.x + sw.w / 2, 190);
+      }
       sw.timer = sw.duration;
     } else if (sw.timer > 0) {
       sw.timer = Math.max(0, sw.timer - dt);
@@ -1061,6 +1085,7 @@ function updateHazardsAndCollapsing(dt) {
       if (steppedOn) {
         t.state = "primed";
         t.timer = 20;
+        triggerChainReaction(t.x + t.w / 2, 160);
       }
     } else if (t.state === "primed") {
       t.timer -= dt;
@@ -1110,6 +1135,7 @@ function updateHazardsAndCollapsing(dt) {
       if (cp.timer <= 0) {
         cp.state = "collapsed";
         cp.timer = 110;
+        triggerChainReaction(cp.x + cp.w / 2, 150);
       }
     } else if (cp.state === "collapsed") {
       cp.timer -= dt;
@@ -1268,6 +1294,13 @@ function loop(time) {
   updateRollingBoulders(dt);
   updateHazardsAndCollapsing(dt);
   updateCollectibles();
+
+  ctx.save();
+  if (shakeTimer > 0) {
+    shakeTimer = Math.max(0, shakeTimer - dt);
+    ctx.translate((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+  }
+
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
@@ -1287,6 +1320,7 @@ function loop(time) {
   }
   drawPlayer();
   drawWinBanner();
+  ctx.restore();
   requestAnimationFrame(loop);
 }
 
