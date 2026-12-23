@@ -599,6 +599,9 @@ function updateFallingRocks(dt) {
   if (player.reachedExit) return;
 
   const playerCenterX = player.x + player.w / 2;
+  // Progressively increase rock-fall intensity as the player advances toward the exit
+  const progress = Math.min(1, Math.max(0, (playerCenterX - 80) / (W - 200)));
+  const intensity = 1 + progress * 0.65;
 
   for (const r of fallingRocks) {
     const rockCenterX = r.x + r.w / 2;
@@ -606,12 +609,14 @@ function updateFallingRocks(dt) {
 
     if (r.state === "idle") {
       const playerMoving = Math.abs(player.vx) > 0.2 || !player.grounded;
-      if (dist < r.triggerRange && playerMoving && player.y > r.y) {
+      const effectiveRange = r.triggerRange + progress * 35;
+      if (dist < effectiveRange && (playerMoving || progress > 0.45) && player.y > r.y) {
         r.state = "warning";
-        r.timer = r.size === "small" ? 14 : r.size === "large" ? 22 : 18;
+        const baseWarn = r.size === "small" ? 14 : r.size === "large" ? 22 : 18;
+        r.timer = Math.max(8, baseWarn / intensity);
         r.fallTime = 0;
         if (r.pattern === "angled") {
-          r.vx = playerCenterX >= rockCenterX ? 1.35 : -1.35;
+          r.vx = playerCenterX >= rockCenterX ? 1.35 * intensity : -1.35 * intensity;
         } else {
           r.vx = 0;
         }
@@ -620,11 +625,11 @@ function updateFallingRocks(dt) {
       r.timer -= dt;
       if (r.timer <= 0) {
         r.state = "falling";
-        r.vy = r.size === "small" ? 1.1 : 0.7;
+        r.vy = (r.size === "small" ? 1.1 : 0.7) * intensity;
       }
     } else if (r.state === "falling") {
-      const grav = r.size === "large" ? 0.52 : r.size === "small" ? 0.38 : 0.44;
-      const maxFall = r.size === "large" ? 12 : 10.5;
+      const grav = (r.size === "large" ? 0.52 : r.size === "small" ? 0.38 : 0.44) * intensity;
+      const maxFall = (r.size === "large" ? 12 : 10.5) * (1 + progress * 0.25);
       r.vy = Math.min(r.vy + grav * dt, maxFall);
       r.fallTime += dt;
 
@@ -667,7 +672,7 @@ function updateFallingRocks(dt) {
           r.vx = 0;
           r.vy = 0;
           r.state = "landed";
-          r.timer = 45;
+          r.timer = Math.max(20, 45 / intensity);
           break;
         }
       }
