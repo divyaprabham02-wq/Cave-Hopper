@@ -95,6 +95,8 @@ const player = {
   gravity: 0.52,
   grounded: false,
   coyoteTimer: 0,
+  jumpBufferTimer: 0,
+  jumpHeld: false,
   facing: 1,
   reachedExit: false
 };
@@ -106,6 +108,8 @@ function resetPlayer() {
   player.vy = 0;
   player.grounded = false;
   player.coyoteTimer = 0;
+  player.jumpBufferTimer = 0;
+  player.jumpHeld = false;
   player.facing = 1;
   player.reachedExit = false;
 }
@@ -115,7 +119,15 @@ function updatePlayer(dt) {
 
   const left = keys.has("ArrowLeft") || keys.has("KeyA");
   const right = keys.has("ArrowRight") || keys.has("KeyD");
-  const jump = keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
+  const jumpDown = keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
+  const jumpJustPressed = jumpDown && !player.jumpHeld;
+  player.jumpHeld = jumpDown;
+
+  if (jumpJustPressed) {
+    player.jumpBufferTimer = 7;
+  } else if (player.jumpBufferTimer > 0) {
+    player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
+  }
   const moveDir = (right ? 1 : 0) - (left ? 1 : 0);
 
   if (moveDir !== 0) {
@@ -132,33 +144,70 @@ function updatePlayer(dt) {
   if (player.grounded) {
     player.coyoteTimer = 7;
   } else if (player.coyoteTimer > 0) {
-    player.coyoteTimer--;
+    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
   }
 
-  if (jump && player.coyoteTimer > 0) {
+  if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
     player.vy = player.jumpForce;
     player.grounded = false;
     player.coyoteTimer = 0;
+    player.jumpBufferTimer = 0;
+  }
+
+  // Variable jump height when releasing jump early
+  if (!jumpDown && player.vy < -2.5) {
+    player.vy *= Math.pow(0.55, dt);
   }
 
   player.vy = Math.min(player.vy + player.gravity * dt, 12);
 
-  // Horizontal movement & screen bounds
+  // Horizontal movement & solid platform side collision
   player.x += player.vx * dt;
-  if (player.x < 12) player.x = 12;
-  if (player.x + player.w > W - 12) player.x = W - 12 - player.w;
+  if (player.x < 12) {
+    player.x = 12;
+    player.vx = 0;
+  }
+  if (player.x + player.w > W - 12) {
+    player.x = W - 12 - player.w;
+    player.vx = 0;
+  }
 
-  // Vertical movement & platform collision
-  const prevBottom = player.y + player.h;
+  for (const p of platforms) {
+    if (
+      player.x < p.x + p.w &&
+      player.x + player.w > p.x &&
+      player.y < p.y + p.h &&
+      player.y + player.h > p.y
+    ) {
+      if (player.vx > 0) {
+        player.x = p.x - player.w;
+        player.vx = 0;
+      } else if (player.vx < 0) {
+        player.x = p.x + p.w;
+        player.vx = 0;
+      }
+    }
+  }
+
+  // Vertical movement & solid platform top/bottom collision
   player.y += player.vy * dt;
   player.grounded = false;
 
   for (const p of platforms) {
-    const withinX = player.x + player.w > p.x + 4 && player.x < p.x + p.w - 4;
-    if (withinX && player.vy >= 0 && prevBottom <= p.y + 8 && player.y + player.h >= p.y) {
-      player.y = p.y - player.h;
-      player.vy = 0;
-      player.grounded = true;
+    if (
+      player.x < p.x + p.w &&
+      player.x + player.w > p.x &&
+      player.y < p.y + p.h &&
+      player.y + player.h > p.y
+    ) {
+      if (player.vy >= 0) {
+        player.y = p.y - player.h;
+        player.vy = 0;
+        player.grounded = true;
+      } else if (player.vy < 0) {
+        player.y = p.y + p.h;
+        player.vy = 0;
+      }
     }
   }
 
