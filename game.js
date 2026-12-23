@@ -1,5 +1,6 @@
 const canvas = document.getElementById("caveCanvas");
 const ctx = canvas.getContext("2d");
+const shieldHud = document.getElementById("shieldHud");
 
 const W = canvas.width;
 const H = canvas.height;
@@ -13,6 +14,9 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "KeyR") {
     resetPlayer();
+  }
+  if ((e.code === "KeyE" || e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
+    activateShield();
   }
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
@@ -133,8 +137,24 @@ const player = {
   jumpBufferTimer: 0,
   jumpHeld: false,
   facing: 1,
-  reachedExit: false
+  reachedExit: false,
+  maxShields: 2,
+  shields: 2,
+  shieldTimer: 0
 };
+
+function updateShieldHud() {
+  if (!shieldHud) return;
+  shieldHud.textContent = `Shields: ${player.shields} / ${player.maxShields}`;
+  shieldHud.style.color = player.shields > 0 ? "#7ee8fa" : "#ff7b7b";
+}
+
+function activateShield() {
+  if (player.reachedExit || player.shields <= 0 || player.shieldTimer > 0) return;
+  player.shields -= 1;
+  player.shieldTimer = 120;
+  updateShieldHud();
+}
 
 function resetPlayer() {
   player.x = 70;
@@ -147,6 +167,9 @@ function resetPlayer() {
   player.jumpHeld = false;
   player.facing = 1;
   player.reachedExit = false;
+  player.shields = player.maxShields;
+  player.shieldTimer = 0;
+  updateShieldHud();
 
   for (const r of fallingRocks) {
     r.x = r.homeX;
@@ -171,6 +194,10 @@ function resetPlayer() {
 
 function updatePlayer(dt) {
   if (player.reachedExit) return;
+
+  if (player.shieldTimer > 0) {
+    player.shieldTimer = Math.max(0, player.shieldTimer - dt);
+  }
 
   const left = keys.has("ArrowLeft") || keys.has("KeyA");
   const right = keys.has("ArrowRight") || keys.has("KeyD");
@@ -505,6 +532,15 @@ function updateFallingRocks(dt) {
         player.y < r.y + r.h - 2 &&
         player.y + player.h > r.y + 2
       ) {
+        if (player.shieldTimer > 0) {
+          // Shield absorbs the falling rock
+          r.y = -100;
+          r.vx = 0;
+          r.vy = 0;
+          r.state = "landed";
+          r.timer = 45;
+          continue;
+        }
         resetPlayer();
         return;
       }
@@ -697,6 +733,20 @@ function drawPlayer() {
   ctx.beginPath();
   ctx.arc(lampX, y + 9, 3, 0, Math.PI * 2);
   ctx.fill();
+
+  // Active Crystal Shield barrier
+  if (player.shieldTimer > 0) {
+    const alpha = Math.min(0.85, 0.35 + (player.shieldTimer / 120) * 0.5);
+    ctx.save();
+    ctx.strokeStyle = `rgba(126, 232, 250, ${alpha})`;
+    ctx.fillStyle = `rgba(78, 242, 255, ${alpha * 0.22})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + h / 2, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function drawWinBanner() {
