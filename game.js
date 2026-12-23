@@ -24,8 +24,8 @@ window.addEventListener("blur", () => keys.clear());
 
 // Pressure switches, temporary bridges, and blocked pathways
 const switches = [
-  { id: "sw1", x: 138, y: 396, w: 34, h: 8, targetId: "bridge-1", duration: 260, timer: 0, color: "#4ef2ff" },
-  { id: "sw2", x: 495, y: 402, w: 34, h: 8, targetId: "gate-1", duration: 300, timer: 0, color: "#5cffb0" }
+  { id: "sw1", x: 138, y: 396, w: 34, h: 8, targetId: "bridge-1", duration: 210, timer: 0, color: "#4ef2ff" },
+  { id: "sw2", x: 495, y: 258, w: 34, h: 8, targetId: "gate-1", duration: 220, timer: 0, color: "#5cffb0" }
 ];
 
 const temporaryBridges = [
