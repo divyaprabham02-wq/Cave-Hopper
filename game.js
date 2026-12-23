@@ -1,0 +1,418 @@
+const canvas = document.getElementById("caveCanvas");
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+const H = canvas.height;
+
+// Input state
+const keys = new Set();
+window.addEventListener("keydown", (e) => {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+    e.preventDefault();
+  }
+  keys.add(e.code);
+  if (e.code === "KeyR") {
+    resetPlayer();
+  }
+});
+window.addEventListener("keyup", (e) => keys.delete(e.code));
+
+// Rocky platforms (single-screen layout)
+const platforms = [
+  // Cave floor
+  { x: 0, y: 492, w: 960, h: 48, type: "floor" },
+  // Left starting ledge
+  { x: 36, y: 404, w: 170, h: 26, type: "rock" },
+  // Mid-left stepping stone
+  { x: 245, y: 344, w: 140, h: 24, type: "rock" },
+  // Lower-center bridge
+  { x: 425, y: 410, w: 165, h: 26, type: "rock" },
+  // Center-high crystal shelf
+  { x: 430, y: 266, w: 150, h: 24, type: "rock" },
+  // Right-mid ledge
+  { x: 635, y: 325, w: 145, h: 25, type: "rock" },
+  // Upper-right exit ledge
+  { x: 760, y: 212, w: 175, h: 28, type: "rock" }
+];
+
+// Glowing crystals placed on platforms and cave walls
+const crystals = [
+  { x: 92, y: 404, color: "#4ef2ff", glow: "rgba(78, 242, 255, 0.32)", scale: 1.0, phase: 0.2 },
+  { x: 315, y: 344, color: "#ff5ce1", glow: "rgba(255, 92, 225, 0.30)", scale: 0.9, phase: 1.4 },
+  { x: 505, y: 266, color: "#5cffb0", glow: "rgba(92, 255, 176, 0.30)", scale: 1.15, phase: 2.3 },
+  { x: 520, y: 492, color: "#4ef2ff", glow: "rgba(78, 242, 255, 0.28)", scale: 1.25, phase: 0.8 },
+  { x: 706, y: 325, color: "#ffbd4a", glow: "rgba(255, 189, 74, 0.28)", scale: 0.95, phase: 3.1 },
+  { x: 795, y: 492, color: "#ff5ce1", glow: "rgba(255, 92, 225, 0.28)", scale: 1.1, phase: 4.0 },
+  // Ceiling crystals
+  { x: 210, y: 26, color: "#4ef2ff", glow: "rgba(78, 242, 255, 0.22)", scale: 0.85, phase: 1.9, inverted: true },
+  { x: 615, y: 22, color: "#5cffb0", glow: "rgba(92, 255, 176, 0.22)", scale: 0.9, phase: 2.8, inverted: true }
+];
+
+// Visible exit archway on upper-right ledge
+const exitPortal = {
+  x: 842,
+  y: 128,
+  w: 64,
+  h: 84
+};
+
+// Ambient floating dust / crystal motes
+const motes = Array.from({ length: 42 }, (_, i) => ({
+  x: (i * 97) % W,
+  y: (i * 61) % (H - 60),
+  r: 1 + (i % 3) * 0.7,
+  speedY: -0.15 - (i % 4) * 0.06,
+  drift: (i % 5) * 0.3,
+  alpha: 0.25 + (i % 5) * 0.1
+}));
+
+// Static stalactites along the ceiling
+const stalactites = [
+  { x: 65, w: 34, h: 68 },
+  { x: 145, w: 24, h: 46 },
+  { x: 285, w: 40, h: 82 },
+  { x: 390, w: 26, h: 52 },
+  { x: 525, w: 38, h: 74 },
+  { x: 685, w: 30, h: 58 },
+  { x: 785, w: 22, h: 42 }
+];
+
+// Player state
+const player = {
+  x: 70,
+  y: 446,
+  w: 24,
+  h: 36,
+  vx: 0,
+  vy: 0,
+  speed: 3.6,
+  jumpForce: -10.8,
+  gravity: 0.52,
+  grounded: false,
+  coyoteTimer: 0,
+  facing: 1,
+  reachedExit: false
+};
+
+function resetPlayer() {
+  player.x = 70;
+  player.y = 446;
+  player.vx = 0;
+  player.vy = 0;
+  player.grounded = false;
+  player.coyoteTimer = 0;
+  player.facing = 1;
+  player.reachedExit = false;
+}
+
+function updatePlayer() {
+  if (player.reachedExit) return;
+
+  const left = keys.has("ArrowLeft") || keys.has("KeyA");
+  const right = keys.has("ArrowRight") || keys.has("KeyD");
+  const jump = keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
+
+  if (left && !right) {
+    player.vx = -player.speed;
+    player.facing = -1;
+  } else if (right && !left) {
+    player.vx = player.speed;
+    player.facing = 1;
+  } else {
+    player.vx *= 0.72;
+    if (Math.abs(player.vx) < 0.1) player.vx = 0;
+  }
+
+  if (player.grounded) {
+    player.coyoteTimer = 7;
+  } else if (player.coyoteTimer > 0) {
+    player.coyoteTimer--;
+  }
+
+  if (jump && player.coyoteTimer > 0) {
+    player.vy = player.jumpForce;
+    player.grounded = false;
+    player.coyoteTimer = 0;
+  }
+
+  player.vy = Math.min(player.vy + player.gravity, 12);
+
+  // Horizontal movement & screen bounds
+  player.x += player.vx;
+  if (player.x < 12) player.x = 12;
+  if (player.x + player.w > W - 12) player.x = W - 12 - player.w;
+
+  // Vertical movement & platform collision
+  const prevBottom = player.y + player.h;
+  player.y += player.vy;
+  player.grounded = false;
+
+  for (const p of platforms) {
+    const withinX = player.x + player.w > p.x + 4 && player.x < p.x + p.w - 4;
+    if (withinX && player.vy >= 0 && prevBottom <= p.y + 8 && player.y + player.h >= p.y) {
+      player.y = p.y - player.h;
+      player.vy = 0;
+      player.grounded = true;
+    }
+  }
+
+  // Check exit portal overlap
+  const overlapExit =
+    player.x + player.w > exitPortal.x + 12 &&
+    player.x < exitPortal.x + exitPortal.w - 12 &&
+    player.y + player.h > exitPortal.y + 14 &&
+    player.y < exitPortal.y + exitPortal.h;
+
+  if (overlapExit) {
+    player.reachedExit = true;
+  }
+}
+
+function drawBackground(time) {
+  // Deep cave gradient
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#090c16");
+  bg.addColorStop(0.55, "#111728");
+  bg.addColorStop(1, "#0b0e18");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Distant rock silhouettes
+  ctx.fillStyle = "#141b2e";
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  ctx.lineTo(0, 290);
+  ctx.lineTo(120, 240);
+  ctx.lineTo(260, 310);
+  ctx.lineTo(420, 215);
+  ctx.lineTo(610, 295);
+  ctx.lineTo(770, 200);
+  ctx.lineTo(960, 260);
+  ctx.lineTo(960, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ceiling rock border
+  ctx.fillStyle = "#181f30";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(W, 0);
+  ctx.lineTo(W, 34);
+  ctx.lineTo(820, 24);
+  ctx.lineTo(660, 36);
+  ctx.lineTo(470, 22);
+  ctx.lineTo(290, 38);
+  ctx.lineTo(130, 24);
+  ctx.lineTo(0, 34);
+  ctx.closePath();
+  ctx.fill();
+
+  // Stalactites
+  for (const s of stalactites) {
+    ctx.fillStyle = "#1e263b";
+    ctx.beginPath();
+    ctx.moveTo(s.x, 22);
+    ctx.lineTo(s.x + s.w, 22);
+    ctx.lineTo(s.x + s.w * 0.5, 22 + s.h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Ambient floating motes
+  for (const m of motes) {
+    m.y += m.speedY;
+    if (m.y < 20) m.y = H - 55;
+    const x = m.x + Math.sin(time * 0.0015 + m.drift) * 8;
+    ctx.fillStyle = `rgba(145, 225, 255, ${m.alpha})`;
+    ctx.beginPath();
+    ctx.arc(x, m.y, m.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPlatforms() {
+  for (const p of platforms) {
+    // Base rock body
+    const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+    grad.addColorStop(0, "#3a455e");
+    grad.addColorStop(0.35, "#283044");
+    grad.addColorStop(1, "#191e2c");
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(p.x, p.y, p.w, p.h, p.type === "floor" ? 0 : 6);
+    ctx.fill();
+
+    // Top rocky rim highlight
+    ctx.fillStyle = "#526284";
+    ctx.fillRect(p.x + 2, p.y, p.w - 4, 4);
+
+    // Subtle rock cracks / facets
+    ctx.strokeStyle = "rgba(12, 16, 26, 0.55)";
+    ctx.lineWidth = 1.5;
+    for (let cx = p.x + 22; cx < p.x + p.w - 18; cx += 38) {
+      ctx.beginPath();
+      ctx.moveTo(cx, p.y + 5);
+      ctx.lineTo(cx - 6, p.y + Math.min(16, p.h - 4));
+      ctx.stroke();
+    }
+  }
+}
+
+function drawCrystal(c, time) {
+  const pulse = 0.85 + 0.15 * Math.sin(time * 0.0035 + c.phase);
+  const dir = c.inverted ? 1 : -1;
+
+  // Radial glow
+  const glowRadius = 56 * c.scale * pulse;
+  const rg = ctx.createRadialGradient(c.x, c.y + dir * 16, 2, c.x, c.y + dir * 16, glowRadius);
+  rg.addColorStop(0, c.glow);
+  rg.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.arc(c.x, c.y + dir * 16, glowRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crystal cluster shards
+  const shards = [
+    { dx: -9, w: 8, h: 20, tilt: -0.22 },
+    { dx: 0, w: 11, h: 30, tilt: 0.04 },
+    { dx: 9, w: 8, h: 18, tilt: 0.25 }
+  ];
+
+  for (const s of shards) {
+    ctx.save();
+    ctx.translate(c.x + s.dx * c.scale, c.y);
+    ctx.rotate(s.tilt);
+    ctx.scale(c.scale, c.scale * (c.inverted ? -1 : 1));
+
+    ctx.fillStyle = c.color;
+    ctx.beginPath();
+    ctx.moveTo(-s.w / 2, 0);
+    ctx.lineTo(-s.w / 2 + 1, -s.h * 0.72);
+    ctx.lineTo(0, -s.h);
+    ctx.lineTo(s.w / 2 - 1, -s.h * 0.72);
+    ctx.lineTo(s.w / 2, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bright facet
+    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+    ctx.beginPath();
+    ctx.moveTo(-1, -2);
+    ctx.lineTo(-s.w * 0.25, -s.h * 0.7);
+    ctx.lineTo(0, -s.h + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+function drawExit(time) {
+  const { x, y, w, h } = exitPortal;
+  const pulse = 0.88 + 0.12 * Math.sin(time * 0.004);
+
+  // Outer daylight/exit aura
+  const aura = ctx.createRadialGradient(x + w / 2, y + h / 2, 10, x + w / 2, y + h / 2, 85 * pulse);
+  aura.addColorStop(0, "rgba(180, 245, 255, 0.45)");
+  aura.addColorStop(0.5, "rgba(100, 210, 255, 0.18)");
+  aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y + h / 2, 85 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Carved stone archway
+  ctx.fillStyle = "#313c54";
+  ctx.beginPath();
+  ctx.roundRect(x - 8, y - 8, w + 16, h + 8, [36, 36, 4, 4]);
+  ctx.fill();
+
+  // Glowing exit opening
+  const portalGrad = ctx.createLinearGradient(x, y, x, y + h);
+  portalGrad.addColorStop(0, "#e6fbff");
+  portalGrad.addColorStop(0.55, "#7be6ff");
+  portalGrad.addColorStop(1, "#3399cc");
+  ctx.fillStyle = portalGrad;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, [30, 30, 2, 2]);
+  ctx.fill();
+
+  // "EXIT" sign above archway
+  ctx.fillStyle = "#bdf4ff";
+  ctx.font = "bold 12px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("EXIT", x + w / 2, y - 14);
+}
+
+function drawPlayer() {
+  const { x, y, w, h, facing } = player;
+
+  // Soft lantern/suit glow around player
+  const pg = ctx.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, 34);
+  pg.addColorStop(0, "rgba(255, 215, 130, 0.22)");
+  pg.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = pg;
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y + h / 2, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Body
+  ctx.fillStyle = "#e07a5f";
+  ctx.beginPath();
+  ctx.roundRect(x + 2, y + 12, w - 4, h - 14, 5);
+  ctx.fill();
+
+  // Head / helmet
+  ctx.fillStyle = "#f4f1de";
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y + 10, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Headlamp
+  ctx.fillStyle = "#ffd166";
+  const lampX = facing === 1 ? x + w / 2 + 6 : x + w / 2 - 6;
+  ctx.beginPath();
+  ctx.arc(lampX, y + 9, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawWinBanner() {
+  if (!player.reachedExit) return;
+
+  ctx.fillStyle = "rgba(8, 12, 22, 0.72)";
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = "#162038";
+  ctx.strokeStyle = "#6ce5ff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(W / 2 - 190, H / 2 - 64, 380, 128, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#8ef2ff";
+  ctx.font = "bold 24px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Cave Exit Reached!", W / 2, H / 2 - 14);
+
+  ctx.fillStyle = "#cbd8ee";
+  ctx.font = "15px Segoe UI, sans-serif";
+  ctx.fillText("Press R to explore again", W / 2, H / 2 + 24);
+}
+
+function loop(time) {
+  updatePlayer();
+  drawBackground(time);
+  drawExit(time);
+  drawPlatforms();
+  for (const c of crystals) {
+    drawCrystal(c, time);
+  }
+  drawPlayer();
+  drawWinBanner();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
