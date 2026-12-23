@@ -16,6 +16,7 @@ window.addEventListener("keydown", (e) => {
   }
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => keys.clear());
 
 // Rocky platforms (single-screen layout)
 const platforms = [
@@ -85,7 +86,11 @@ const player = {
   h: 36,
   vx: 0,
   vy: 0,
-  speed: 3.6,
+  maxSpeed: 3.8,
+  accel: 0.55,
+  airAccel: 0.38,
+  friction: 0.78,
+  airFriction: 0.9,
   jumpForce: -10.8,
   gravity: 0.52,
   grounded: false,
@@ -105,22 +110,23 @@ function resetPlayer() {
   player.reachedExit = false;
 }
 
-function updatePlayer() {
+function updatePlayer(dt) {
   if (player.reachedExit) return;
 
   const left = keys.has("ArrowLeft") || keys.has("KeyA");
   const right = keys.has("ArrowRight") || keys.has("KeyD");
   const jump = keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
+  const moveDir = (right ? 1 : 0) - (left ? 1 : 0);
 
-  if (left && !right) {
-    player.vx = -player.speed;
-    player.facing = -1;
-  } else if (right && !left) {
-    player.vx = player.speed;
-    player.facing = 1;
+  if (moveDir !== 0) {
+    const accel = player.grounded ? player.accel : player.airAccel;
+    player.vx += moveDir * accel * dt;
+    player.vx = Math.max(-player.maxSpeed, Math.min(player.maxSpeed, player.vx));
+    player.facing = moveDir;
   } else {
-    player.vx *= 0.72;
-    if (Math.abs(player.vx) < 0.1) player.vx = 0;
+    const damping = Math.pow(player.grounded ? player.friction : player.airFriction, dt);
+    player.vx *= damping;
+    if (Math.abs(player.vx) < 0.08) player.vx = 0;
   }
 
   if (player.grounded) {
@@ -135,16 +141,16 @@ function updatePlayer() {
     player.coyoteTimer = 0;
   }
 
-  player.vy = Math.min(player.vy + player.gravity, 12);
+  player.vy = Math.min(player.vy + player.gravity * dt, 12);
 
   // Horizontal movement & screen bounds
-  player.x += player.vx;
+  player.x += player.vx * dt;
   if (player.x < 12) player.x = 12;
   if (player.x + player.w > W - 12) player.x = W - 12 - player.w;
 
   // Vertical movement & platform collision
   const prevBottom = player.y + player.h;
-  player.y += player.vy;
+  player.y += player.vy * dt;
   player.grounded = false;
 
   for (const p of platforms) {
@@ -402,8 +408,13 @@ function drawWinBanner() {
   ctx.fillText("Press R to explore again", W / 2, H / 2 + 24);
 }
 
+let lastTime = 0;
+
 function loop(time) {
-  updatePlayer();
+  const dt = lastTime ? Math.min((time - lastTime) / (1000 / 60), 2.5) : 1;
+  lastTime = time;
+
+  updatePlayer(dt);
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
