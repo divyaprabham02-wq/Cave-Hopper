@@ -36,6 +36,12 @@ const blockedGates = [
   { id: "gate-1", x: 766, y: 132, w: 22, h: 80, open: false, color: "#5cffb0" }
 ];
 
+// Floating & temporary crystal platforms that disappear after being landed on
+const crystalPlatforms = [
+  { id: "cp-1", x: 318, baseY: 224, y: 224, w: 74, h: 16, phase: 0.4, state: "solid", timer: 0, color: "#ff5ce1" },
+  { id: "cp-2", x: 650, baseY: 245, y: 245, w: 76, h: 16, phase: 2.1, state: "solid", timer: 0, color: "#4ef2ff" }
+];
+
 function getActivePlatforms() {
   const active = [...platforms];
   for (const b of temporaryBridges) {
@@ -43,6 +49,9 @@ function getActivePlatforms() {
   }
   for (const g of blockedGates) {
     if (!g.open) active.push(g);
+  }
+  for (const cp of crystalPlatforms) {
+    if (cp.state !== "gone") active.push(cp);
   }
   return active;
 }
@@ -189,6 +198,11 @@ function resetPlayer() {
   }
   for (const g of blockedGates) {
     g.open = false;
+  }
+  for (const cp of crystalPlatforms) {
+    cp.y = cp.baseY;
+    cp.state = "solid";
+    cp.timer = 0;
   }
 }
 
@@ -703,6 +717,63 @@ function drawBlockedGates(time) {
   }
 }
 
+function updateCrystalPlatforms(dt, time) {
+  for (const cp of crystalPlatforms) {
+    cp.y = cp.baseY + Math.sin(time * 0.0025 + cp.phase) * 5;
+
+    if (cp.state === "solid") {
+      const landedOn =
+        player.grounded &&
+        player.x + player.w > cp.x + 2 &&
+        player.x < cp.x + cp.w - 2 &&
+        Math.abs(player.y + player.h - cp.y) <= 3;
+
+      if (landedOn) {
+        cp.state = "fading";
+        cp.timer = 45;
+      }
+    } else if (cp.state === "fading") {
+      cp.timer -= dt;
+      if (cp.timer <= 0) {
+        cp.state = "gone";
+        cp.timer = 130;
+      }
+    } else if (cp.state === "gone") {
+      cp.timer -= dt;
+      if (cp.timer <= 0) {
+        cp.state = "solid";
+        cp.timer = 0;
+      }
+    }
+  }
+}
+
+function drawCrystalPlatforms(time) {
+  for (const cp of crystalPlatforms) {
+    if (cp.state === "gone") {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.strokeRect(cp.x, cp.y, cp.w, cp.h);
+      ctx.restore();
+      continue;
+    }
+
+    const flicker = cp.state === "fading" ? (Math.sin(time * 0.04) > 0 ? 0.9 : 0.3) : 0.88;
+    ctx.save();
+    ctx.globalAlpha = flicker;
+    ctx.fillStyle = cp.color;
+    ctx.beginPath();
+    ctx.roundRect(cp.x, cp.y, cp.w, cp.h, 6);
+    ctx.fill();
+
+    // Inner crystal highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+    ctx.fillRect(cp.x + 6, cp.y + 3, cp.w - 12, 3);
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   const { x, y, w, h, facing } = player;
 
@@ -780,11 +851,13 @@ function loop(time) {
   lastTime = time;
 
   updatePlayer(dt);
+  updateCrystalPlatforms(dt, time);
   updateSwitches(dt);
   updateFallingRocks(dt);
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
+  drawCrystalPlatforms(time);
   drawTemporaryBridges(time);
   drawBlockedGates(time);
   drawSwitches();
