@@ -221,7 +221,9 @@ const player = {
   maxShields: 1,
   shields: 1,
   shieldTimer: 0,
-  score: 0
+  score: 0,
+  elapsedTime: 0,
+  totalScore: 0
 };
 
 function updateScoreHud() {
@@ -256,6 +258,8 @@ function resetPlayer() {
   player.shields = player.maxShields;
   player.shieldTimer = 0;
   player.score = 0;
+  player.elapsedTime = 0;
+  player.totalScore = 0;
   updateShieldHud();
   updateScoreHud();
 
@@ -304,6 +308,8 @@ function resetPlayer() {
 
 function updatePlayer(dt) {
   if (player.reachedExit) return;
+
+  player.elapsedTime += dt / 60;
 
   if (player.shieldTimer > 0) {
     player.shieldTimer = Math.max(0, player.shieldTimer - dt);
@@ -414,6 +420,9 @@ function updatePlayer(dt) {
 
   if (overlapExit) {
     player.reachedExit = true;
+    const shieldBonus = player.shields * 200;
+    const timeBonus = Math.max(0, Math.round((60 - player.elapsedTime) * 5));
+    player.totalScore = player.score + shieldBonus + timeBonus;
   }
 }
 
@@ -1260,29 +1269,37 @@ function drawPlayer() {
 function drawWinBanner() {
   if (!player.reachedExit) return;
 
-  ctx.fillStyle = "rgba(8, 12, 22, 0.72)";
+  const collectedCount = collectibles.filter((c) => c.collected).length;
+
+  ctx.fillStyle = "rgba(8, 12, 22, 0.78)";
   ctx.fillRect(0, 0, W, H);
 
   ctx.fillStyle = "#162038";
   ctx.strokeStyle = "#6ce5ff";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(W / 2 - 190, H / 2 - 64, 380, 128, 12);
+  ctx.roundRect(W / 2 - 210, H / 2 - 100, 420, 200, 12);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#8ef2ff";
   ctx.font = "bold 24px Segoe UI, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("Cave Exit Reached!", W / 2, H / 2 - 20);
+  ctx.fillText("Cave Exit Reached!", W / 2, H / 2 - 62);
+
+  ctx.fillStyle = "#d9e2f2";
+  ctx.font = "15px Segoe UI, sans-serif";
+  ctx.fillText(`Crystals Collected: ${collectedCount} / ${collectibles.length}`, W / 2, H / 2 - 26);
+  ctx.fillText(`Shields Remaining: ${player.shields} / ${player.maxShields}`, W / 2, H / 2 - 2);
+  ctx.fillText(`Survival Time: ${player.elapsedTime.toFixed(1)}s`, W / 2, H / 2 + 22);
 
   ctx.fillStyle = "#ffd166";
-  ctx.font = "bold 16px Segoe UI, sans-serif";
-  ctx.fillText(`Final Score: ${player.score}`, W / 2, H / 2 + 8);
+  ctx.font = "bold 18px Segoe UI, sans-serif";
+  ctx.fillText(`Total Score: ${player.totalScore}`, W / 2, H / 2 + 52);
 
-  ctx.fillStyle = "#cbd8ee";
-  ctx.font = "14px Segoe UI, sans-serif";
-  ctx.fillText("Press R to explore again", W / 2, H / 2 + 34);
+  ctx.fillStyle = "#9fb0cc";
+  ctx.font = "13px Segoe UI, sans-serif";
+  ctx.fillText("Press R to explore again", W / 2, H / 2 + 80);
 }
 
 let lastTime = 0;
