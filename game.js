@@ -34,7 +34,7 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   keys.add(e.code);
-  if (e.code === "KeyR") {
+  if (e.code === "KeyR" || (e.code === "Enter" && player.reachedExit)) {
     resetPlayer();
   }
   if ((e.code === "KeyE" || e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
@@ -43,6 +43,11 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => keys.clear());
+canvas.addEventListener("click", () => {
+  if (player.reachedExit) {
+    resetPlayer();
+  }
+});
 
 // Pressure switches, temporary bridges, and blocked pathways
 const switches = [
@@ -1299,7 +1304,7 @@ function drawWinBanner() {
 
   ctx.fillStyle = "#9fb0cc";
   ctx.font = "13px Segoe UI, sans-serif";
-  ctx.fillText("Press R to explore again", W / 2, H / 2 + 80);
+  ctx.fillText("Press R, Enter, or Click to play again", W / 2, H / 2 + 80);
 }
 
 let lastTime = 0;
