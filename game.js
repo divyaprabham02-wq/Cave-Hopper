@@ -78,12 +78,14 @@ const stalactites = [
   { x: 785, w: 22, h: 42 }
 ];
 
-// Falling rocks triggered by player movement
+// Falling rocks triggered by player movement (varied sizes & falling patterns)
 const fallingRocks = [
-  { homeX: 215, homeY: 32, x: 215, y: 32, w: 26, h: 24, vy: 0, state: "idle", timer: 0, triggerRange: 75 },
-  { homeX: 410, homeY: 28, x: 410, y: 28, w: 28, h: 26, vy: 0, state: "idle", timer: 0, triggerRange: 80 },
-  { homeX: 610, homeY: 30, x: 610, y: 30, w: 26, h: 24, vy: 0, state: "idle", timer: 0, triggerRange: 75 },
-  { homeX: 745, homeY: 28, x: 745, y: 28, w: 28, h: 26, vy: 0, state: "idle", timer: 0, triggerRange: 70 }
+  { homeX: 165, homeY: 30, x: 165, y: 30, w: 18, h: 16, size: "small", pattern: "straight", vx: 0, vy: 0, state: "idle", timer: 0, triggerRange: 85, fallTime: 0 },
+  { homeX: 255, homeY: 28, x: 255, y: 28, w: 26, h: 24, size: "medium", pattern: "sway", vx: 0, vy: 0, state: "idle", timer: 0, triggerRange: 90, fallTime: 0 },
+  { homeX: 375, homeY: 26, x: 375, y: 26, w: 36, h: 32, size: "large", pattern: "straight", vx: 0, vy: 0, state: "idle", timer: 0, triggerRange: 95, fallTime: 0 },
+  { homeX: 495, homeY: 30, x: 495, y: 30, w: 20, h: 18, size: "small", pattern: "angled", vx: 0, vy: 0, state: "idle", timer: 0, triggerRange: 90, fallTime: 0 },
+  { homeX: 615, homeY: 28, x: 615, y: 28, w: 28, h: 25, size: "medium", pattern: "sway", vx: 0, vy: 0, state: "idle", timer: 0, triggerRange: 95, fallTime: 0 },
+  { homeX: 745, homeY: 26, x: 745, y: 26, w: 34, h: 30, size: "large", pattern: "angled", vx: 0, vy: 0, state: "idle", timer: 0, triggerRange: 90, fallTime: 0 }
 ];
 
 // Player state
@@ -124,9 +126,11 @@ function resetPlayer() {
   for (const r of fallingRocks) {
     r.x = r.homeX;
     r.y = r.homeY;
+    r.vx = 0;
     r.vy = 0;
     r.state = "idle";
     r.timer = 0;
+    r.fallTime = 0;
   }
 }
 
@@ -427,19 +431,34 @@ function updateFallingRocks(dt) {
     const dist = Math.abs(playerCenterX - rockCenterX);
 
     if (r.state === "idle") {
-      const playerMoving = Math.abs(player.vx) > 0.25 || !player.grounded;
+      const playerMoving = Math.abs(player.vx) > 0.2 || !player.grounded;
       if (dist < r.triggerRange && playerMoving && player.y > r.y) {
         r.state = "warning";
-        r.timer = 24;
+        r.timer = r.size === "small" ? 14 : r.size === "large" ? 22 : 18;
+        r.fallTime = 0;
+        if (r.pattern === "angled") {
+          r.vx = playerCenterX >= rockCenterX ? 1.35 : -1.35;
+        } else {
+          r.vx = 0;
+        }
       }
     } else if (r.state === "warning") {
       r.timer -= dt;
       if (r.timer <= 0) {
         r.state = "falling";
-        r.vy = 0.6;
+        r.vy = r.size === "small" ? 1.1 : 0.7;
       }
     } else if (r.state === "falling") {
-      r.vy = Math.min(r.vy + 0.42 * dt, 10.5);
+      const grav = r.size === "large" ? 0.52 : r.size === "small" ? 0.38 : 0.44;
+      const maxFall = r.size === "large" ? 12 : 10.5;
+      r.vy = Math.min(r.vy + grav * dt, maxFall);
+      r.fallTime += dt;
+
+      if (r.pattern === "sway") {
+        r.x += Math.sin(r.fallTime * 0.16) * 1.6 * dt;
+      } else if (r.pattern === "angled") {
+        r.x += r.vx * dt;
+      }
       r.y += r.vy * dt;
 
       // Check hazard collision with player
@@ -462,9 +481,10 @@ function updateFallingRocks(dt) {
           r.y < p.y + p.h
         ) {
           r.y = p.y - r.h;
+          r.vx = 0;
           r.vy = 0;
           r.state = "landed";
-          r.timer = 90;
+          r.timer = 45;
           break;
         }
       }
