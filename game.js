@@ -25,8 +25,8 @@ window.addEventListener("blur", () => keys.clear());
 
 // Pressure switches, temporary bridges, and blocked pathways
 const switches = [
-  { id: "sw1", x: 138, y: 396, w: 34, h: 8, targetId: "bridge-1", duration: 210, timer: 0, color: "#4ef2ff" },
-  { id: "sw2", x: 495, y: 258, w: 34, h: 8, targetId: "gate-1", duration: 220, timer: 0, color: "#5cffb0" }
+  { id: "sw1", x: 138, y: 396, w: 34, h: 8, targetId: "bridge-1", duration: 185, timer: 0, color: "#4ef2ff" },
+  { id: "sw2", x: 495, y: 258, w: 34, h: 8, targetId: "gate-1", duration: 195, timer: 0, color: "#5cffb0" }
 ];
 
 const temporaryBridges = [
@@ -197,8 +197,8 @@ const player = {
   jumpHeld: false,
   facing: 1,
   reachedExit: false,
-  maxShields: 2,
-  shields: 2,
+  maxShields: 1,
+  shields: 1,
   shieldTimer: 0,
   score: 0
 };
@@ -217,7 +217,7 @@ function updateShieldHud() {
 function activateShield() {
   if (player.reachedExit || player.shields <= 0 || player.shieldTimer > 0) return;
   player.shields -= 1;
-  player.shieldTimer = 120;
+  player.shieldTimer = 85;
   updateShieldHud();
 }
 
@@ -1103,7 +1103,7 @@ function updateHazardsAndCollapsing(dt) {
         Math.abs(player.y + player.h - cp.y) <= 3;
       if (landedOn) {
         cp.state = "shaking";
-        cp.timer = 32;
+        cp.timer = 24;
       }
     } else if (cp.state === "shaking") {
       cp.timer -= dt;
