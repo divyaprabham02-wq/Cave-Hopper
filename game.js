@@ -78,6 +78,14 @@ const stalactites = [
   { x: 785, w: 22, h: 42 }
 ];
 
+// Falling rocks triggered by player movement
+const fallingRocks = [
+  { homeX: 215, homeY: 32, x: 215, y: 32, w: 26, h: 24, vy: 0, state: "idle", timer: 0, triggerRange: 75 },
+  { homeX: 410, homeY: 28, x: 410, y: 28, w: 28, h: 26, vy: 0, state: "idle", timer: 0, triggerRange: 80 },
+  { homeX: 610, homeY: 30, x: 610, y: 30, w: 26, h: 24, vy: 0, state: "idle", timer: 0, triggerRange: 75 },
+  { homeX: 745, homeY: 28, x: 745, y: 28, w: 28, h: 26, vy: 0, state: "idle", timer: 0, triggerRange: 70 }
+];
+
 // Player state
 const player = {
   x: 70,
@@ -112,6 +120,14 @@ function resetPlayer() {
   player.jumpHeld = false;
   player.facing = 1;
   player.reachedExit = false;
+
+  for (const r of fallingRocks) {
+    r.x = r.homeX;
+    r.y = r.homeY;
+    r.vy = 0;
+    r.state = "idle";
+    r.timer = 0;
+  }
 }
 
 function updatePlayer(dt) {
@@ -401,6 +417,94 @@ function drawExit(time) {
   ctx.fillText("EXIT", x + w / 2, y - 14);
 }
 
+function updateFallingRocks(dt) {
+  if (player.reachedExit) return;
+
+  const playerCenterX = player.x + player.w / 2;
+
+  for (const r of fallingRocks) {
+    const rockCenterX = r.x + r.w / 2;
+    const dist = Math.abs(playerCenterX - rockCenterX);
+
+    if (r.state === "idle") {
+      const playerMoving = Math.abs(player.vx) > 0.25 || !player.grounded;
+      if (dist < r.triggerRange && playerMoving && player.y > r.y) {
+        r.state = "warning";
+        r.timer = 24;
+      }
+    } else if (r.state === "warning") {
+      r.timer -= dt;
+      if (r.timer <= 0) {
+        r.state = "falling";
+        r.vy = 0.6;
+      }
+    } else if (r.state === "falling") {
+      r.vy = Math.min(r.vy + 0.42 * dt, 10.5);
+      r.y += r.vy * dt;
+
+      // Check hazard collision with player
+      if (
+        player.x < r.x + r.w - 3 &&
+        player.x + player.w > r.x + 3 &&
+        player.y < r.y + r.h - 2 &&
+        player.y + player.h > r.y + 2
+      ) {
+        resetPlayer();
+        return;
+      }
+
+      // Land on platforms or floor
+      for (const p of platforms) {
+        if (
+          r.x + r.w > p.x + 4 &&
+          r.x < p.x + p.w - 4 &&
+          r.y + r.h >= p.y &&
+          r.y < p.y + p.h
+        ) {
+          r.y = p.y - r.h;
+          r.vy = 0;
+          r.state = "landed";
+          r.timer = 90;
+          break;
+        }
+      }
+    } else if (r.state === "landed") {
+      r.timer -= dt;
+      if (r.timer <= 0) {
+        r.x = r.homeX;
+        r.y = r.homeY;
+        r.vy = 0;
+        r.state = "idle";
+      }
+    }
+  }
+}
+
+function drawFallingRocks(time) {
+  for (const r of fallingRocks) {
+    const shakeX = r.state === "warning" ? Math.sin(time * 0.08) * 3 : 0;
+    const x = r.x + shakeX;
+    const y = r.y;
+
+    ctx.save();
+    ctx.fillStyle = r.state === "warning" ? "#7a5c58" : "#4a5368";
+    ctx.strokeStyle = r.state === "warning" ? "#ff9f7f" : "#252c3b";
+    ctx.lineWidth = 1.5;
+
+    ctx.beginPath();
+    ctx.moveTo(x + r.w * 0.2, y);
+    ctx.lineTo(x + r.w * 0.85, y + 2);
+    ctx.lineTo(x + r.w, y + r.h * 0.55);
+    ctx.lineTo(x + r.w * 0.65, y + r.h);
+    ctx.lineTo(x + r.w * 0.15, y + r.h * 0.9);
+    ctx.lineTo(x, y + r.h * 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   const { x, y, w, h, facing } = player;
 
@@ -464,9 +568,11 @@ function loop(time) {
   lastTime = time;
 
   updatePlayer(dt);
+  updateFallingRocks(dt);
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
+  drawFallingRocks(time);
   for (const c of crystals) {
     drawCrystal(c, time);
   }
