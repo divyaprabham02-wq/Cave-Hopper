@@ -562,6 +562,111 @@ function drawFallingRocks(time) {
   }
 }
 
+function updateSwitches(dt) {
+  if (player.reachedExit) return;
+
+  for (const sw of switches) {
+    const steppedOn =
+      player.x + player.w > sw.x &&
+      player.x < sw.x + sw.w &&
+      player.y + player.h >= sw.y - 2 &&
+      player.y + player.h <= sw.y + sw.h + 6;
+
+    if (steppedOn) {
+      sw.timer = sw.duration;
+    } else if (sw.timer > 0) {
+      sw.timer = Math.max(0, sw.timer - dt);
+    }
+
+    const isActive = sw.timer > 0;
+    for (const b of temporaryBridges) {
+      if (b.id === sw.targetId) b.active = isActive;
+    }
+    for (const g of blockedGates) {
+      if (g.id === sw.targetId) g.open = isActive;
+    }
+  }
+}
+
+function drawSwitches() {
+  for (const sw of switches) {
+    const active = sw.timer > 0;
+    const pressOffset = active ? 3 : 0;
+
+    // Base plate
+    ctx.fillStyle = "#222b3d";
+    ctx.fillRect(sw.x - 2, sw.y + 4, sw.w + 4, 4);
+
+    // Switch pad
+    ctx.fillStyle = active ? sw.color : "#7e8ca8";
+    ctx.beginPath();
+    ctx.roundRect(sw.x, sw.y + pressOffset, sw.w, sw.h - pressOffset, 3);
+    ctx.fill();
+
+    // Timer bar above active switch
+    if (active) {
+      const ratio = sw.timer / sw.duration;
+      ctx.fillStyle = "rgba(10, 14, 24, 0.7)";
+      ctx.fillRect(sw.x, sw.y - 8, sw.w, 4);
+      ctx.fillStyle = sw.color;
+      ctx.fillRect(sw.x, sw.y - 8, sw.w * ratio, 4);
+    }
+  }
+}
+
+function drawTemporaryBridges(time) {
+  for (const b of temporaryBridges) {
+    if (b.active) {
+      const pulse = 0.75 + 0.25 * Math.sin(time * 0.008);
+      ctx.save();
+      ctx.fillStyle = `rgba(78, 242, 255, ${0.28 * pulse})`;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Faint dashed outline showing where the bridge will appear
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = "rgba(78, 242, 255, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.restore();
+    }
+  }
+}
+
+function drawBlockedGates(time) {
+  for (const g of blockedGates) {
+    if (!g.open) {
+      ctx.save();
+      ctx.fillStyle = "#2b354a";
+      ctx.strokeStyle = g.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(g.x, g.y, g.w, g.h, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing lock bars
+      const pulse = 0.6 + 0.4 * Math.sin(time * 0.006);
+      ctx.fillStyle = `rgba(92, 255, 176, ${0.55 * pulse})`;
+      ctx.fillRect(g.x + 5, g.y + 12, g.w - 10, g.h - 24);
+      ctx.restore();
+    } else {
+      // Subtle open-gate frame
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(92, 255, 176, 0.25)";
+      ctx.strokeRect(g.x, g.y, g.w, g.h);
+      ctx.restore();
+    }
+  }
+}
+
 function drawPlayer() {
   const { x, y, w, h, facing } = player;
 
@@ -625,10 +730,14 @@ function loop(time) {
   lastTime = time;
 
   updatePlayer(dt);
+  updateSwitches(dt);
   updateFallingRocks(dt);
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
+  drawTemporaryBridges(time);
+  drawBlockedGates(time);
+  drawSwitches();
   drawFallingRocks(time);
   for (const c of crystals) {
     drawCrystal(c, time);
