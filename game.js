@@ -18,6 +18,31 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => keys.clear());
 
+// Pressure switches, temporary bridges, and blocked pathways
+const switches = [
+  { id: "sw1", x: 138, y: 396, w: 34, h: 8, targetId: "bridge-1", duration: 260, timer: 0, color: "#4ef2ff" },
+  { id: "sw2", x: 495, y: 402, w: 34, h: 8, targetId: "gate-1", duration: 300, timer: 0, color: "#5cffb0" }
+];
+
+const temporaryBridges = [
+  { id: "bridge-1", x: 385, y: 310, w: 95, h: 16, active: false, color: "#4ef2ff" }
+];
+
+const blockedGates = [
+  { id: "gate-1", x: 766, y: 132, w: 22, h: 80, open: false, color: "#5cffb0" }
+];
+
+function getActivePlatforms() {
+  const active = [...platforms];
+  for (const b of temporaryBridges) {
+    if (b.active) active.push(b);
+  }
+  for (const g of blockedGates) {
+    if (!g.open) active.push(g);
+  }
+  return active;
+}
+
 // Rocky platforms (single-screen layout)
 const platforms = [
   // Cave floor
@@ -132,6 +157,16 @@ function resetPlayer() {
     r.timer = 0;
     r.fallTime = 0;
   }
+
+  for (const sw of switches) {
+    sw.timer = 0;
+  }
+  for (const b of temporaryBridges) {
+    b.active = false;
+  }
+  for (const g of blockedGates) {
+    g.open = false;
+  }
 }
 
 function updatePlayer(dt) {
@@ -192,7 +227,9 @@ function updatePlayer(dt) {
     player.vx = 0;
   }
 
-  for (const p of platforms) {
+  const activePlatforms = getActivePlatforms();
+
+  for (const p of activePlatforms) {
     if (
       player.x < p.x + p.w &&
       player.x + player.w > p.x &&
@@ -213,7 +250,7 @@ function updatePlayer(dt) {
   player.y += player.vy * dt;
   player.grounded = false;
 
-  for (const p of platforms) {
+  for (const p of activePlatforms) {
     if (
       player.x < p.x + p.w &&
       player.x + player.w > p.x &&
@@ -473,7 +510,7 @@ function updateFallingRocks(dt) {
       }
 
       // Land on platforms or floor
-      for (const p of platforms) {
+      for (const p of getActivePlatforms()) {
         if (
           r.x + r.w > p.x + 4 &&
           r.x < p.x + p.w - 4 &&
