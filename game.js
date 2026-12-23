@@ -49,6 +49,24 @@ const movingPlatforms = [
   { id: "mp-2", baseX: 605, x: 605, y: 186, w: 64, h: 16, range: 42, speed: 0.0026, phase: 1.6, dx: 0 }
 ];
 
+// Spike floors along the cavern floor
+const spikeFloors = [
+  { x: 300, y: 480, w: 90, h: 12 },
+  { x: 620, y: 480, w: 84, h: 12 }
+];
+
+// Hidden rock traps that trigger when stepped on
+const hiddenTraps = [
+  { x: 455, y: 406, w: 28, h: 4, state: "armed", timer: 0, burstY: 410 },
+  { x: 660, y: 321, w: 28, h: 4, state: "armed", timer: 0, burstY: 325 }
+];
+
+// Collapsing stone platforms that crumble after being landed on
+const collapsingPlatforms = [
+  { id: "col-1", x: 185, y: 215, w: 68, h: 18, state: "solid", timer: 0 },
+  { id: "col-2", x: 520, y: 336, w: 64, h: 18, state: "solid", timer: 0 }
+];
+
 function getActivePlatforms() {
   const active = [...platforms];
   for (const b of temporaryBridges) {
@@ -62,6 +80,9 @@ function getActivePlatforms() {
   }
   for (const mp of movingPlatforms) {
     active.push(mp);
+  }
+  for (const cp of collapsingPlatforms) {
+    if (cp.state !== "collapsed") active.push(cp);
   }
   return active;
 }
@@ -1013,6 +1034,152 @@ function drawMovingPlatforms() {
   }
 }
 
+function updateHazardsAndCollapsing(dt) {
+  if (player.reachedExit) return;
+
+  // Spike floor collision
+  for (const s of spikeFloors) {
+    if (
+      player.x + player.w > s.x + 4 &&
+      player.x < s.x + s.w - 4 &&
+      player.y + player.h > s.y + 3 &&
+      player.y < s.y + s.h
+    ) {
+      resetPlayer();
+      return;
+    }
+  }
+
+  // Hidden rock traps
+  for (const t of hiddenTraps) {
+    if (t.state === "armed") {
+      const steppedOn =
+        player.grounded &&
+        player.x + player.w > t.x &&
+        player.x < t.x + t.w &&
+        Math.abs(player.y + player.h - (t.y + t.h)) <= 4;
+      if (steppedOn) {
+        t.state = "primed";
+        t.timer = 20;
+      }
+    } else if (t.state === "primed") {
+      t.timer -= dt;
+      if (t.timer <= 0) {
+        t.state = "sprung";
+        t.timer = 28;
+      }
+    } else if (t.state === "sprung") {
+      t.timer -= dt;
+      if (
+        player.x + player.w > t.x + 2 &&
+        player.x < t.x + t.w - 2 &&
+        player.y + player.h > t.y - 26 &&
+        player.y < t.y + t.h
+      ) {
+        if (player.shieldTimer <= 0) {
+          resetPlayer();
+          return;
+        }
+      }
+      if (t.timer <= 0) {
+        t.state = "cooldown";
+        t.timer = 90;
+      }
+    } else if (t.state === "cooldown") {
+      t.timer -= dt;
+      if (t.timer <= 0) {
+        t.state = "armed";
+      }
+    }
+  }
+
+  // Collapsing platforms
+  for (const cp of collapsingPlatforms) {
+    if (cp.state === "solid") {
+      const landedOn =
+        player.grounded &&
+        player.x + player.w > cp.x + 2 &&
+        player.x < cp.x + cp.w - 2 &&
+        Math.abs(player.y + player.h - cp.y) <= 3;
+      if (landedOn) {
+        cp.state = "shaking";
+        cp.timer = 32;
+      }
+    } else if (cp.state === "shaking") {
+      cp.timer -= dt;
+      if (cp.timer <= 0) {
+        cp.state = "collapsed";
+        cp.timer = 110;
+      }
+    } else if (cp.state === "collapsed") {
+      cp.timer -= dt;
+      if (cp.timer <= 0) {
+        cp.state = "solid";
+      }
+    }
+  }
+}
+
+function drawSpikeFloors() {
+  for (const s of spikeFloors) {
+    ctx.fillStyle = "#9aa7c2";
+    const spikeW = 10;
+    for (let sx = s.x; sx < s.x + s.w - 4; sx += spikeW) {
+      ctx.beginPath();
+      ctx.moveTo(sx, s.y + s.h);
+      ctx.lineTo(sx + spikeW / 2, s.y);
+      ctx.lineTo(sx + spikeW, s.y + s.h);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+}
+
+function drawHiddenTraps() {
+  for (const t of hiddenTraps) {
+    ctx.fillStyle = t.state === "primed" ? "#ff9f7f" : "#30394f";
+    ctx.fillRect(t.x, t.y, t.w, t.h);
+
+    if (t.state === "sprung") {
+      ctx.fillStyle = "#ff6b6b";
+      for (let sx = t.x + 2; sx < t.x + t.w - 4; sx += 8) {
+        ctx.beginPath();
+        ctx.moveTo(sx, t.y + t.h);
+        ctx.lineTo(sx + 4, t.y - 24);
+        ctx.lineTo(sx + 8, t.y + t.h);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawCollapsingPlatforms(time) {
+  for (const cp of collapsingPlatforms) {
+    if (cp.state === "collapsed") continue;
+
+    const shakeX = cp.state === "shaking" ? Math.sin(time * 0.09) * 3 : 0;
+    ctx.save();
+    ctx.fillStyle = cp.state === "shaking" ? "#6e5656" : "#444c63";
+    ctx.strokeStyle = "#222838";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cp.x + shakeX, cp.y, cp.w, cp.h, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Visible crack lines
+    ctx.strokeStyle = "#161a24";
+    ctx.beginPath();
+    ctx.moveTo(cp.x + shakeX + cp.w * 0.35, cp.y + 2);
+    ctx.lineTo(cp.x + shakeX + cp.w * 0.45, cp.y + cp.h - 2);
+    ctx.moveTo(cp.x + shakeX + cp.w * 0.7, cp.y + 3);
+    ctx.lineTo(cp.x + shakeX + cp.w * 0.62, cp.y + cp.h - 3);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   const { x, y, w, h, facing } = player;
 
@@ -1099,10 +1266,14 @@ function loop(time) {
   updateSwitches(dt);
   updateFallingRocks(dt);
   updateRollingBoulders(dt);
+  updateHazardsAndCollapsing(dt);
   updateCollectibles();
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
+  drawSpikeFloors();
+  drawHiddenTraps();
+  drawCollapsingPlatforms(time);
   drawMovingPlatforms();
   drawCrystalPlatforms(time);
   drawTemporaryBridges(time);
