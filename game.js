@@ -43,6 +43,12 @@ const crystalPlatforms = [
   { id: "cp-2", x: 650, baseY: 245, y: 245, w: 76, h: 16, phase: 2.1, state: "solid", timer: 0, color: "#4ef2ff" }
 ];
 
+// Moving platforms that oscillate horizontally and carry the player
+const movingPlatforms = [
+  { id: "mp-1", baseX: 255, x: 255, y: 276, w: 68, h: 16, range: 46, speed: 0.0022, phase: 0, dx: 0 },
+  { id: "mp-2", baseX: 605, x: 605, y: 186, w: 64, h: 16, range: 42, speed: 0.0026, phase: 1.6, dx: 0 }
+];
+
 function getActivePlatforms() {
   const active = [...platforms];
   for (const b of temporaryBridges) {
@@ -53,6 +59,9 @@ function getActivePlatforms() {
   }
   for (const cp of crystalPlatforms) {
     if (cp.state !== "gone") active.push(cp);
+  }
+  for (const mp of movingPlatforms) {
+    active.push(mp);
   }
   return active;
 }
@@ -71,6 +80,9 @@ const platforms = [
   { x: 430, y: 266, w: 150, h: 24, type: "rock" },
   // Right-mid ledge
   { x: 635, y: 325, w: 145, h: 25, type: "rock" },
+  // Narrow precision landing pillars
+  { x: 585, y: 242, w: 46, h: 18, type: "rock" },
+  { x: 702, y: 248, w: 44, h: 18, type: "rock" },
   // Upper-right exit ledge
   { x: 760, y: 212, w: 175, h: 28, type: "rock" }
 ];
@@ -232,6 +244,10 @@ function resetPlayer() {
     cp.y = cp.baseY;
     cp.state = "solid";
     cp.timer = 0;
+  }
+  for (const mp of movingPlatforms) {
+    mp.x = mp.baseX;
+    mp.dx = 0;
   }
   for (const b of rollingBoulders) {
     b.x = b.homeX;
@@ -960,6 +976,43 @@ function drawCollectibles(time) {
   }
 }
 
+function updateMovingPlatforms(time) {
+  for (const mp of movingPlatforms) {
+    const prevX = mp.x;
+    mp.x = mp.baseX + Math.sin(time * mp.speed + mp.phase) * mp.range;
+    mp.dx = mp.x - prevX;
+
+    // Carry player if standing on this moving platform
+    const standingOn =
+      player.grounded &&
+      player.x + player.w > mp.x + 2 &&
+      player.x < mp.x + mp.w - 2 &&
+      Math.abs(player.y + player.h - mp.y) <= 3;
+
+    if (standingOn) {
+      player.x = Math.max(12, Math.min(W - 12 - player.w, player.x + mp.dx));
+    }
+  }
+}
+
+function drawMovingPlatforms() {
+  for (const mp of movingPlatforms) {
+    ctx.save();
+    ctx.fillStyle = "#3f5378";
+    ctx.strokeStyle = "#8ab4f8";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(mp.x, mp.y, mp.w, mp.h, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Center crystal core
+    ctx.fillStyle = "#ffd166";
+    ctx.fillRect(mp.x + mp.w / 2 - 8, mp.y + 5, 16, 4);
+    ctx.restore();
+  }
+}
+
 function drawPlayer() {
   const { x, y, w, h, facing } = player;
 
@@ -1040,6 +1093,7 @@ function loop(time) {
   const dt = lastTime ? Math.min((time - lastTime) / (1000 / 60), 2.5) : 1;
   lastTime = time;
 
+  updateMovingPlatforms(time);
   updatePlayer(dt);
   updateCrystalPlatforms(dt, time);
   updateSwitches(dt);
@@ -1049,6 +1103,7 @@ function loop(time) {
   drawBackground(time);
   drawExit(time);
   drawPlatforms();
+  drawMovingPlatforms();
   drawCrystalPlatforms(time);
   drawTemporaryBridges(time);
   drawBlockedGates(time);
